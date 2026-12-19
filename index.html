@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Random Wheel</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: #f6f6f4;
+    color: #1d1d1f;
+    min-height: 100vh;
+  }
+  h1 {
+    text-align: center; margin: 24px auto 0; font-size: 2.4rem; font-weight: 800; color: #3498db;
+    max-width: 700px; padding: 2px 12px; border-radius: 10px; outline: none; cursor: text;
+  }
+  h1:hover { background: #eef6fc; }
+  h1:focus { background: #fff; box-shadow: 0 0 0 2px #3498db; }
+  .tabs {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+    max-width: 860px; margin: 28px auto 0; padding: 0 16px;
+  }
+  .tab {
+    display: flex; align-items: center; gap: 6px; font: inherit; font-weight: 600;
+    padding: 8px 14px; border-radius: 999px; border: 1px solid #cfe3f3;
+    background: #fff; color: #3498db; cursor: pointer;
+  }
+  .tab.active { background: #3498db; border-color: #3498db; color: #fff; }
+  .tab .x { opacity: .6; font-size: 1.05rem; line-height: 1; }
+  .tab .x:hover { opacity: 1; }
+  .tab.new { border-style: dashed; }
+  main {
+    max-width: 860px; margin: 0 auto; padding: 28px 16px 40px;
+    display: grid; grid-template-columns: 1fr 320px; gap: 28px; align-items: start;
+  }
+  .wheel-wrap { position: relative; width: 100%; max-width: 500px; margin: 0 auto; aspect-ratio: 1; }
+  .wheel-wrap canvas { width: 100%; height: 100%; display: block; filter: drop-shadow(0 4px 12px rgba(0,0,0,.12)); }
+  .pointer {
+    position: absolute; top: -4px; left: 50%; transform: translateX(-50%);
+    width: 0; height: 0; border-left: 16px solid transparent; border-right: 16px solid transparent;
+    border-top: 30px solid #3498db; z-index: 2;
+  }
+  .spin-btn {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 22%; aspect-ratio: 1; border-radius: 50%;
+    background: #fff; color: #3498db; font: inherit; font-weight: 700; border: 4px solid #3498db;
+    font-size: clamp(.9rem, 2.6vw, 1.3rem); letter-spacing: 1px; cursor: pointer;
+    box-shadow: 0 3px 10px rgba(0,0,0,.12);
+  }
+  .spin-btn:hover { background: #eef6fc; }
+  .spin-btn:disabled { cursor: default; }
+  .side { padding: 0; }
+  form { display: flex; flex-direction: column; gap: 8px; }
+  textarea {
+    font: inherit; padding: 10px 12px; resize: vertical; min-height: 70px;
+    border: 1px solid #d4d4d0; border-radius: 10px; background: #fff;
+  }
+  textarea:focus { outline: 2px solid #3498db; outline-offset: -1px; }
+  .btn {
+    font: inherit; font-weight: 600; padding: 10px 14px; border-radius: 10px;
+    border: 1px solid #3498db; background: #3498db; color: #fff; cursor: pointer;
+  }
+  .btn.light { background: #fff; color: #3498db; }
+  ul { list-style: none; padding: 0; margin: 14px 0 0; max-height: 360px; overflow: auto; }
+  li {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+    padding: 9px 4px; border-bottom: 1px solid #eee; word-break: break-word;
+  }
+  li:last-child { border-bottom: none; }
+  li.out .text { opacity: .35; text-decoration: line-through; }
+  #resetBtn { width: 100%; margin-top: 12px; }
+  li .text { flex: 1; white-space: pre-wrap; padding: 2px 4px; border-radius: 6px; cursor: text; }
+  li .text:hover { background: #f4f4f2; }
+  li .text:focus { outline: 2px solid #3498db; background: #fff; }
+  li button {
+    background: none; border: none; color: #999; cursor: pointer; font-size: 1.2rem; line-height: 1;
+  }
+  li button:hover { color: #e4572e; }
+
+  .overlay {
+    position: fixed; inset: 0; background: rgba(255,255,255,.6);
+    display: none; align-items: center; justify-content: center; z-index: 10; padding: 16px;
+  }
+  .overlay.show { display: flex; }
+  .result {
+    background: #fff; border-radius: 18px; padding: 28px; text-align: center;
+    max-width: 560px; width: 100%; box-shadow: 0 10px 40px rgba(0,0,0,.15); animation: pop .3s ease;
+  }
+  .result .label { color: #777; font-size: .95rem; }
+  .result .winner { font-size: 2.6rem; font-weight: 800; margin: 8px 0 22px; word-break: break-word; white-space: pre-wrap; }
+  .result .winner.long { font-size: 1.3rem; font-weight: 600; text-align: left; line-height: 1.5; max-height: 50vh; overflow: auto; }
+  .result .row { display: flex; gap: 10px; justify-content: center; }
+  @keyframes pop { from { transform: scale(.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+  @media (max-width: 700px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="tabs" id="tabs"></div>
+<h1 id="wheelTitle" contenteditable="true" spellcheck="false" title="Click to rename"></h1>
+<main>
+  <div class="wheel-wrap">
+    <div class="pointer"></div>
+    <canvas id="wheelCanvas" width="800" height="800"></canvas>
+    <button class="spin-btn" id="spinBtn">SPIN</button>
+  </div>
+  <div class="side">
+    <form id="addForm">
+      <textarea id="itemInput" rows="3"></textarea>
+      <button class="btn" type="submit">Add</button>
+    </form>
+    <ul id="itemList"></ul>
+    <button class="btn light" id="resetBtn" style="display:none">Put them all back</button>
+  </div>
+</main>
+
+<div class="overlay" id="overlay">
+  <div class="result">
+    <div class="label">The wheel picked</div>
+    <div class="winner" id="winnerText"></div>
+    <div class="row">
+      <button class="btn" id="removeBtn">Remove it</button>
+      <button class="btn light" id="keepBtn">Keep it</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ---------- Sound ---------- */
+let audio, noiseBuf;
+function ac() {
+  if (!audio) {
+    audio = new (window.AudioContext || window.webkitAudioContext)();
+    // short burst of noise, reused for every click
+    noiseBuf = audio.createBuffer(1, audio.sampleRate * 0.03, audio.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+  }
+  return audio;
+}
+// wooden "clack" of the pointer hitting a peg
+function tick() {
+  const a = ac(), t = a.currentTime;
+  const src = a.createBufferSource(); src.buffer = noiseBuf;
+  const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2200; bp.Q.value = 3;
+  const g = a.createGain(); g.gain.value = 0.9;
+  src.connect(bp).connect(g).connect(a.destination);
+  src.start(t);
+  const o = a.createOscillator(), og = a.createGain();
+  o.type = 'sine'; o.frequency.setValueAtTime(700, t); o.frequency.exponentialRampToValueAtTime(300, t + 0.04);
+  og.gain.setValueAtTime(0.12, t); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+  o.connect(og).connect(a.destination); o.start(t); o.stop(t + 0.06);
+}
+// soft bell chord when it lands
+function chime() {
+  const a = ac(), t0 = a.currentTime + 0.05;
+  const master = a.createGain(); master.gain.value = 0.22; master.connect(a.destination);
+  [[659.25, 0], [830.61, 0.09], [987.77, 0.18], [1318.5, 0.27]].forEach(([f, d]) => {
+    const t = t0 + d;
+    [1, 2.01].forEach((mult, k) => {
+      const o = a.createOscillator(), g = a.createGain();
+      o.type = 'sine'; o.frequency.value = f * mult;
+      const peak = k === 0 ? 0.6 : 0.12;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(peak, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.6);
+      o.connect(g).connect(master); o.start(t); o.stop(t + 1.7);
+    });
+  });
+}
+
+/* ---------- Wheel ---------- */
+const SHADES = ['#e74c3c', '#f39c12', '#f1c40f', '#2ecc71', '#3498db', '#9b59b6'];
+const STARTER = ['Yes', 'No', 'Yes', 'No', 'Yes', 'No'];
+const PLACEHOLDERS = ['Yes', 'No'];
+const canvas = document.getElementById('wheelCanvas');
+const c = canvas.getContext('2d');
+// all her wheels: [{ name, items }], saved together
+let wheels = JSON.parse(localStorage.getItem('wheelsV1') || 'null');
+if (!wheels) {
+  const old = JSON.parse(localStorage.getItem('wheelItemsV4') || 'null'); // keep anything from before tabs
+  wheels = [{ name: 'Random Wheel', items: old || STARTER.slice() }];
+}
+let cur = Math.min(+localStorage.getItem('wheelsCurrent') || 0, wheels.length - 1);
+let items = wheels[cur].items;
+let angle = 0, spinning = false, winnerIndex = -1;
+
+function save() {
+  // _out (what got removed this visit) is never saved, so the originals come back next time
+  localStorage.setItem('wheelsV1', JSON.stringify(wheels, (k, v) => k === '_out' ? undefined : v));
+  localStorage.setItem('wheelsCurrent', cur);
+}
+// items picked and removed this visit only
+function out() { return wheels[cur]._out || (wheels[cur]._out = []); }
+function live() { return items.map((_, i) => i).filter(i => !out()[i]); }
+// what the wheel shows: what's left, or a faded yes/no if she deletes them all
+function shown() { return items.length ? live().map(i => items[i]) : PLACEHOLDERS; }
+function shade(i, n) {
+  let s = i % SHADES.length;
+  if (n > 1 && i === n - 1 && s === 0) s = 3; // first and last never match
+  return SHADES[s];
+}
+function textColor(bg) { return bg === '#f1c40f' ? '#3d3d3d' : '#ffffff'; }
+// short label for the wheel: first line, cut off if long
+function wheelLabel(t) {
+  const first = t.split('\n')[0].trim();
+  return first.length > 18 ? first.slice(0, 17).trim() + '…' : first;
+}
+
+function drawWheel() {
+  const W = canvas.width, r = W / 2 - 8, cx = W / 2;
+  const list = shown(), placeholder = !items.length;
+  c.clearRect(0, 0, W, W);
+  const slice = Math.PI * 2 / list.length;
+  list.forEach((item, i) => {
+    const start = angle + i * slice - Math.PI / 2;
+    const bg = shade(i, list.length);
+    c.globalAlpha = placeholder ? 0.45 : 1;
+    c.beginPath(); c.moveTo(cx, cx); c.arc(cx, cx, r, start, start + slice); c.closePath();
+    c.fillStyle = bg; c.fill();
+    c.globalAlpha = 1;
+    c.lineWidth = 3; c.strokeStyle = '#ffffff'; c.stroke();
+    c.save();
+    c.translate(cx, cx); c.rotate(start + slice / 2);
+    c.textAlign = 'right'; c.textBaseline = 'middle'; c.fillStyle = textColor(bg);
+    // shrink the text until it fits between the SPIN button and the edge
+    let label = wheelLabel(item); const room = r * 0.62;
+    let size = Math.max(18, Math.min(52, 300 / list.length + 14));
+    c.font = `700 ${size}px system-ui, sans-serif`;
+    while (size > 28 && c.measureText(label).width > room) {
+      size -= 2; c.font = `700 ${size}px system-ui, sans-serif`;
+    }
+    // still too long: cut more words off the end
+    while (label.length > 4 && c.measureText(label).width > room) {
+      label = label.replace(/…$/, '').slice(0, -1).trim() + '…';
+    }
+    c.fillText(label, r - 30, 0, room);
+    c.restore();
+  });
+  c.beginPath(); c.arc(cx, cx, r, 0, Math.PI * 2);
+  c.lineWidth = 8; c.strokeStyle = '#ffffff'; c.stroke();
+}
+
+function refresh() { save(); renderList(); drawWheel(); }
+
+function renderList() {
+  const ul = document.getElementById('itemList');
+  ul.innerHTML = '';
+  if (!items.length) {
+    return;
+  }
+  items.forEach((item, i) => {
+    const li = document.createElement('li');
+    const span = document.createElement('span');
+    span.className = 'text'; span.textContent = item; span.contentEditable = 'true';
+    span.title = 'Click to edit';
+    span.onblur = () => {
+      const v = span.innerText.trim();
+      if (!v) { items.splice(i, 1); out().splice(i, 1); } else items[i] = v;
+      refresh();
+    };
+    const del = document.createElement('button'); del.textContent = '×'; del.title = 'Delete';
+    del.onclick = () => { if (spinning) return; items.splice(i, 1); out().splice(i, 1); refresh(); };
+    if (out()[i]) li.className = 'out';
+    li.append(span, del); ul.append(li);
+  });
+  document.getElementById('resetBtn').style.display = out().some(Boolean) ? '' : 'none';
+}
+
+const input = document.getElementById('itemInput');
+function addItem() {
+  const v = input.value.trim();
+  if (!v || spinning) return;
+  items.push(v); input.value = ''; refresh(); input.focus();
+}
+document.getElementById('addForm').onsubmit = e => { e.preventDefault(); addItem(); };
+// Enter adds it, Shift+Enter makes a new line
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); addItem(); }
+});
+
+function indexAtPointer() {
+  const n = shown().length, slice = Math.PI * 2 / n;
+  const a = ((-angle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+  return Math.floor(a / slice) % n;
+}
+
+const spinBtn = document.getElementById('spinBtn');
+spinBtn.onclick = () => {
+  if (spinning) return;
+  ac().resume();
+  spinning = true; spinBtn.disabled = true;
+  const startAngle = angle;
+  const total = Math.PI * 2 * (5 + Math.random() * 3) + Math.random() * Math.PI * 2;
+  const duration = 4500 + Math.random() * 1000;
+  const t0 = performance.now();
+  let lastIdx = indexAtPointer();
+  function frame(now) {
+    const p = Math.min(1, (now - t0) / duration);
+    angle = startAngle + total * (1 - Math.pow(1 - p, 4));
+    drawWheel();
+    const idx = indexAtPointer();
+    if (idx !== lastIdx) { tick(); lastIdx = idx; }
+    if (p < 1) return requestAnimationFrame(frame);
+    spinning = false; spinBtn.disabled = false;
+    winnerIndex = indexAtPointer();
+    chime();
+    const text = shown()[winnerIndex];
+    const w = document.getElementById('winnerText');
+    w.textContent = text;
+    w.classList.toggle('long', text.length > 30);
+    document.getElementById('removeBtn').style.display = items.length ? '' : 'none';
+    document.getElementById('keepBtn').textContent = items.length ? 'Keep it' : 'OK';
+    document.getElementById('overlay').classList.add('show');
+  }
+  requestAnimationFrame(frame);
+};
+
+function closeResult() { winnerIndex = -1; document.getElementById('overlay').classList.remove('show'); }
+document.getElementById('removeBtn').onclick = () => {
+  if (items.length && winnerIndex >= 0) {
+    out()[live()[winnerIndex]] = true;
+    if (!live().length) wheels[cur]._out = []; // everything's been picked: start over
+    refresh();
+  }
+  closeResult();
+};
+document.getElementById('keepBtn').onclick = closeResult;
+document.getElementById('resetBtn').onclick = () => { if (!spinning) { wheels[cur]._out = []; refresh(); } };
+
+/* ---------- Tabs ---------- */
+const titleEl = document.getElementById('wheelTitle');
+function renderTabs() {
+  const box = document.getElementById('tabs');
+  box.innerHTML = '';
+  wheels.forEach((w, i) => {
+    const b = document.createElement('button');
+    b.className = 'tab' + (i === cur ? ' active' : '');
+    const name = document.createElement('span'); name.textContent = w.name || 'Untitled';
+    b.append(name);
+    if (wheels.length > 1) {
+      const x = document.createElement('span'); x.className = 'x'; x.textContent = '×'; x.title = 'Delete this wheel';
+      x.onclick = e => {
+        e.stopPropagation();
+        if (spinning || !confirm(`Delete "${w.name || 'Untitled'}"?`)) return;
+        wheels.splice(i, 1);
+        if (i < cur || cur >= wheels.length) cur--;
+        switchTo(Math.max(0, cur));
+      };
+      b.append(x);
+    }
+    b.onclick = () => { if (!spinning) switchTo(i); };
+    box.append(b);
+  });
+  const add = document.createElement('button');
+  add.className = 'tab new'; add.textContent = '+ New wheel';
+  add.onclick = () => {
+    if (spinning) return;
+    wheels.push({ name: 'New Wheel', items: STARTER.slice() });
+    switchTo(wheels.length - 1);
+    titleEl.focus(); document.getSelection().selectAllChildren(titleEl);
+  };
+  box.append(add);
+}
+function switchTo(i) {
+  cur = i; items = wheels[cur].items; angle = 0;
+  titleEl.textContent = wheels[cur].name;
+  document.title = wheels[cur].name || 'Random Wheel';
+  save(); renderTabs(); renderList(); drawWheel();
+}
+titleEl.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); titleEl.blur(); } });
+titleEl.addEventListener('input', () => {
+  wheels[cur].name = titleEl.innerText.trim();
+  document.title = wheels[cur].name || 'Random Wheel';
+  save(); renderTabs();
+});
+titleEl.addEventListener('blur', () => {
+  if (!titleEl.innerText.trim()) { wheels[cur].name = 'Untitled'; titleEl.textContent = 'Untitled'; save(); renderTabs(); }
+});
+
+switchTo(cur);
+</script>
+</body>
+</html>
